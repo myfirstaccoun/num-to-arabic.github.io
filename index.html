@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>تحويل الرقم إلى نص عربي</title>
+
+  <!-- PyScript -->
+  <link rel="stylesheet" href="https://pyscript.net/releases/2025.8.1/core.css">
+  <script defer type="module" src="https://pyscript.net/releases/2025.8.1/core.js"></script>
+
+  <style>
+    body {
+      font-family: "Arial", sans-serif;
+      direction: rtl;
+      text-align: center;
+      margin-top: 50px;
+      background: #f0f0f0;
+    }
+    .container {
+      background: #fff;
+      display: inline-block;
+      padding: 30px;
+      border-radius: 15px;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+    }
+    input[type="number"] {
+      font-size: 18px;
+      padding: 10px;
+      width: 200px;
+      margin: 10px 0;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+      text-align: center;
+      text-direction: ltr;
+    }
+    button {
+      font-size: 18px;
+      padding: 10px 20px;
+      margin: 10px 0;
+      border-radius: 5px;
+      border: none;
+      background-color: #007bff;
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    label {
+      font-size: 16px;
+      margin: 0 10px;
+      cursor: pointer;
+    }
+    #result {
+      margin-top: 20px;
+      font-size: 22px;
+      color: #333;
+      font-weight: bold;
+    }
+    .checkbox-group {
+      margin: 15px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>تحويل الأرقام إلى كتابة</h1>
+    
+    <input id="num_input" type="number" placeholder="أدخل رقم">
+    
+    <div class="checkbox-group">
+      <label><input type="checkbox" id="khafd_chk" checked> الخفض</label>
+      <label><input type="checkbox" id="modaf_chk" checked> المضاف</label>
+    </div>
+
+    <div id="result">جارِ التحميل ..</div>
+  </div>
+
+  <py-script>
+from pyodide.ffi import create_proxy
+from js import document
+
+# دوالك بدون تعديل
+def makeZeroNum(text, num=3):
+	text = str(text)
+	return "0"*(num-len(text)) + text
+
+def joinNumArr(arr, joiner = ""):
+	return joiner.join([str(item) for item in arr])
+	
+def numToArabic(text, khafd = False, modaf = False):
+	text = str(text)
+	
+	def three_digits(text, khafd = False, modaf = False):
+		text = str(text)
+		
+		if int(text) == 0:
+		 return "صفر"
+	
+		text = makeZeroNum(text)
+		ahad = ["0", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة"]
+		asharat = ["0", "عشرة", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"]
+		asharat_khafd = ["0", "عشرة", "عشرين", "ثلاثين", "أربعين", "خمسين", "ستين", "سبعين", "ثمانين", "تسعين"]
+		meat = ["0", "مائة", "مئتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة"]
+	
+		_ahad = int(text[2])
+		_asharat = int(text[1])
+		_meat = int(text[0])
+	
+		res = [meat[_meat], ahad[_ahad], asharat[_asharat]]
+		
+		# الخفض
+		if khafd:
+			if _meat == 2: res[0] = "مئتين"
+			if _ahad == 2: res[1] = "اثنين"
+			res[2] = asharat_khafd[_asharat]
+	
+	    # احذف نون المضاف
+		if _meat == 2 and _asharat == 0 and _ahad == 0 and modaf:
+			res[0] = res[0][:-1]
+	    
+	    # احذف الخانات الفارغة
+		res = [item for item in res if item != "0"]
+	
+	    # جمع الخانات
+		res = " و".join(res)
+		if _asharat == 1 and _ahad > 0:
+			res = res.replace(" وعشر", " عشر")
+			res = res.replace("عشرة", "عشر")
+			res = res.replace("واحد", "أحد").replace("اثنان", "اثنا").replace("اثنين", "اثني")
+		
+		return res
+	
+	def splitNum(text, by = 3): # 1234 => [1, 234]
+		
+		if len(text) <= by:
+			return [int(text)]
+		
+		split_num = len(text)%by
+		if split_num == 0:
+			split_num = by
+		
+		res = []
+		once = ""
+		for i, n in enumerate(text):
+			if len(res) == 0 and i < split_num:
+				once += n
+			elif len(res) == 0:
+				res.append(int(once))
+				once = n
+			else:
+				once += n
+				if len(once) == by:
+					res.append(int(once))
+					once = ""
+		
+		return res
+		
+	def make_result(text):
+		nicks = ["", "ألف", "مليون", "مليار", "تريليون", "كوادريليون", "كوينتليون", "سكستيليون", "سبتليون", "أوكتليون", "نونيليون", "ديكيليون"]
+		nicks_two = ["", "ألفان", "مليونان", "ملياران", "تريليونان", "كوادريليونان", "كوينتليونان", "سكستيليونان", "سبتليونان", "أوكتليونان", "نونيليونان", "ديكيليونان"]
+		nicks_two_khafd = ["", "ألفين", "مليونين", "مليارين", "تريليونين", "كوادريليونين", "كوينتليونين", "سكستيليونين", "سبتليونين", "أوكتليونين", "نونيليونين", "ديكيليونين"]
+		nicks_alot = ["", "آلاف", "ملايين", "مليارات", "تريليونات", "كوادريليونات", "كوينتليونات", "سكستيليونات", "سبتليونات", "أوكتليونات", "نونيليونات", "ديكيليونات"]
+		
+		if int(text) == 0:
+			return "صفر"
+			
+		splitted = splitNum(text) # [1, 234]
+		
+		splitted_text = []
+		for i, item in enumerate(splitted):
+			three_ = three_digits(item, khafd, modaf) # ["واحد", "اثنان"]
+			nick_ = nicks[len(splitted)-1-i] # ألف
+			
+			if splitted[i] != 0:
+				ind = nicks.index(nick_)
+				
+				# تغيير اللقب (ألف =» آلاف)
+				if len(splitted) > 1 and i < len(splitted) - 1 and splitted[i] <= 2:
+					three_ = ""
+					if splitted[i] == 2:
+						nick_ = nicks_two[ind] if khafd == False else nicks_two_khafd[ind]
+				elif splitted[i] <= 10:
+					nick_ = nicks_alot[ind]
+				
+				# احذف نون المضاف (ألفان =» ألفا)
+				if len(splitted) > 1 and int(joinNumArr(splitted[1::])) == 0 and splitted[i] == 2 and modaf:
+					nick_ = nick_[:-1]
+					
+				splitted_text.append(f"{three_} {nick_}".strip())
+				
+		return " و".join(splitted_text)
+	
+	return make_result(text)
+
+# الدالة اللي هتتعامل مع الزر و checkbox
+def convert_to_arabic(evt):
+    input_value = document.getElementById("num_input").value
+    khafd_checked = document.getElementById("khafd_chk").checked
+    modaf_checked = document.getElementById("modaf_chk").checked
+    
+    if input_value.strip() == "":
+        document.getElementById("result").innerHTML = "من فضلك أدخل رقم"
+    else:
+        document.getElementById("result").innerHTML = numToArabic(input_value, khafd=khafd_checked, modaf=modaf_checked)
+
+# إنشاء proxy لتجنب الخطأ
+convert_proxy = create_proxy(convert_to_arabic)
+#document.getElementById("convert_btn").addEventListener("click", convert_proxy)
+
+convert_proxy(None)
+document.getElementById("num_input").addEventListener("input", convert_proxy)
+document.getElementById("khafd_chk").addEventListener("change", convert_proxy)
+document.getElementById("modaf_chk").addEventListener("change", convert_proxy)
+  </py-script>
+</body>
+  </html>
